@@ -79,12 +79,9 @@ function DayCell({ day, guard, currentUser }: DayCellProps) {
   const myUnavailability = guard?.unavailableAers.find((u) => u.id === currentUser?.id);
 
   const isHoliday = guard?.isPublicHoliday;
-  const isVacation = guard?.isSchoolHoliday && !guard?.isPublicHoliday;
 
   const bgColor = isHoliday
     ? "var(--mantine-color-yellow-0)"
-    : isVacation
-    ? "var(--mantine-color-blue-0)"
     : today
     ? "var(--epi-today-bg)"
     : guard?.guardAerId
@@ -118,11 +115,6 @@ function DayCell({ day, guard, currentUser }: DayCellProps) {
         {guard?.isPublicHoliday && guard.publicHolidayName && (
           <Text size="xs" c="yellow.7" fw={600} style={{ lineHeight: 1.3 }} lineClamp={2}>
             {guard.publicHolidayName}
-          </Text>
-        )}
-        {guard?.isSchoolHoliday && !guard.isPublicHoliday && guard.schoolHolidayName && (
-          <Text size="xs" c="blue.5" style={{ lineHeight: 1.3 }} lineClamp={2}>
-            {guard.schoolHolidayName}
           </Text>
         )}
       </Group>

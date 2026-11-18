@@ -12,8 +12,6 @@ interface GuardInput {
   date: Date;
   isPublicHoliday?: boolean;
   publicHolidayName?: string | null;
-  isSchoolHoliday?: boolean;
-  schoolHolidayName?: string | null;
 }
 
 export const guardsRepository = {
@@ -37,14 +35,10 @@ export const guardsRepository = {
             date: g.date,
             isPublicHoliday: g.isPublicHoliday ?? false,
             publicHolidayName: g.publicHolidayName ?? null,
-            isSchoolHoliday: g.isSchoolHoliday ?? false,
-            schoolHolidayName: g.schoolHolidayName ?? null,
           },
           update: {
             isPublicHoliday: g.isPublicHoliday ?? false,
             publicHolidayName: g.publicHolidayName ?? null,
-            isSchoolHoliday: g.isSchoolHoliday ?? false,
-            schoolHolidayName: g.schoolHolidayName ?? null,
           },
         })
       )

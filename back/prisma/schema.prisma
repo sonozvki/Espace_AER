@@ -62,8 +62,6 @@ model Guard {
 
   isPublicHoliday   Boolean @default(false)
   publicHolidayName String?
-  isSchoolHoliday   Boolean @default(false)
-  schoolHolidayName String?
 
   @@unique([date])
   @@index([date])
