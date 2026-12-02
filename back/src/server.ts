@@ -9,7 +9,10 @@ import { statsController } from "@/modules/stats/stats.controller";
 import { moulisController } from "@/modules/moulis/moulis.controller";
 import { schoolYearController } from "@/modules/school-year/school-year.controller";
 import { studentController } from "@/modules/student/student.controller";
+import { trackingController } from "@/modules/tracking/tracking.controller";
+import { myEpitechController } from "@/modules/my-epitech/my-epitech.controller";
 import { startStudentSyncJob } from "@/jobs/sync-students";
+import { startTrackingSyncJob } from "@/jobs/sync-tracking";
 
 export const app = new Elysia()
   .use(
@@ -29,6 +32,8 @@ export const app = new Elysia()
       .use(moulisController)
       .use(schoolYearController)
       .use(studentController) // session étudiante ou AER
+      .use(trackingController)
+      .use(myEpitechController)
   )
   .listen(process.env["PORT"] ?? 3000);
 
@@ -36,3 +41,4 @@ export type App = typeof app;
 
 console.log(`Server running on port ${process.env["PORT"] ?? 3000}`);
 startStudentSyncJob();
+startTrackingSyncJob();
