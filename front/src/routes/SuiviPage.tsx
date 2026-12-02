@@ -9,6 +9,12 @@ import { useIntraPromos, useIntraStudents } from "@/features/suivi/hooks";
 import { useAuth } from "@/hooks/useAuth";
 import type { IntraStudent } from "@/features/suivi/api";
 
+const INTRA_LAST_YEAR = 2025;
+const YEAR_OPTIONS = [INTRA_LAST_YEAR + 1, INTRA_LAST_YEAR, INTRA_LAST_YEAR - 1, INTRA_LAST_YEAR - 2].map((y) => ({
+  value: String(y),
+  label: `${y}-${y + 1}`,
+}));
+
 type SortKey = "lastName" | "gpa" | "credits" | "semester" | "netsoulHours";
 type SortDir = "asc" | "desc";
 
@@ -55,6 +61,8 @@ export function SuiviPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [promo, setPromo] = useState<string | null>(null);
+  // L'ancien intra n'est plus alimenté depuis le passage à my.epitech.eu (2026) : 2025 par défaut
+  const [year, setYear] = useState<number>(INTRA_LAST_YEAR);
   const [sortKey, setSortKey] = useState<SortKey>("gpa");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [showNumbers, setShowNumbers] = useState(false);
@@ -70,8 +78,8 @@ export function SuiviPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const { data: promos, isLoading: loadingPromos, error: promosError } = useIntraPromos();
-  const { data: students, isLoading: loadingStudents, error: studentsError } = useIntraStudents(promo);
+  const { data: promos, isLoading: loadingPromos, error: promosError } = useIntraPromos(year);
+  const { data: students, isLoading: loadingStudents, error: studentsError } = useIntraStudents(promo, year);
 
   const tokenError =
     (promosError as { error?: string } | null)?.error === "no_token" ||
@@ -123,6 +131,14 @@ export function SuiviPage() {
       <Title order={2} ff="Anton, sans-serif">Suivi étudiants</Title>
 
       <Group align="flex-end">
+        <Select
+          label="Année intra"
+          data={YEAR_OPTIONS}
+          value={String(year)}
+          onChange={(v) => { if (v) { setYear(Number(v)); setPromo(null); } }}
+          allowDeselect={false}
+          w={140}
+        />
         {loadingPromos ? (
           <Loader size="sm" />
         ) : (
@@ -134,7 +150,12 @@ export function SuiviPage() {
             onChange={setPromo}
             w={240}
             searchable
+            nothingFoundMessage="Aucune promo"
+            disabled={promoOptions.length === 0}
           />
+        )}
+        {!loadingPromos && promoOptions.length === 0 && (
+          <Text size="sm" c="dimmed">Aucune promo sur l'intra pour {year}-{year + 1}.</Text>
         )}
         {students && (
           <Text size="sm" c="dimmed">{students.length} étudiant(s)</Text>

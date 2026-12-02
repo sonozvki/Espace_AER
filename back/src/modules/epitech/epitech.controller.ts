@@ -50,7 +50,7 @@ export const epitechController = new Elysia({ prefix: "/epitech" })
       const cached = await getCachedPromos(location);
       let intra: string[] = [];
       try {
-        intra = await getIntraPromos(Number(session.sub), location);
+        intra = await getIntraPromos(Number(session.sub), location, query.year);
       } catch (err) {
         if (cached.length === 0) return handleEpitechError(err);
       }
@@ -61,6 +61,7 @@ export const epitechController = new Elysia({ prefix: "/epitech" })
     {
       query: t.Object({
         location: t.Optional(t.String()),
+        year: t.Optional(t.Numeric()),
       }),
     }
   )
@@ -75,7 +76,7 @@ export const epitechController = new Elysia({ prefix: "/epitech" })
       if (cached.length > 0) return cached;
 
       try {
-        const students = await getIntraStudents(Number(session.sub), { location, promo });
+        const students = await getIntraStudents(Number(session.sub), { location, promo, year: query.year });
         saveStudentsToCache(students, promo, location).catch(() => {});
         return students;
       } catch (err) {
@@ -86,6 +87,7 @@ export const epitechController = new Elysia({ prefix: "/epitech" })
       query: t.Object({
         promo: t.String(),
         location: t.Optional(t.String()),
+        year: t.Optional(t.Numeric()),
       }),
     }
   )

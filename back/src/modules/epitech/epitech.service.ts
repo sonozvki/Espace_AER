@@ -111,9 +111,11 @@ async function intraCookieFetch<T>(userId: number, path: string): Promise<T> {
 
 export async function getIntraPromos(
   userId: number,
-  location = "FR/NCE"
+  location = "FR/NCE",
+  scolarYear?: number
 ): Promise<string[]> {
-  const { year } = await getCurrentSchoolYear();
+  // L'ancien intra n'est plus alimenté depuis my.epitech.eu : l'année est choisie par l'appelant
+  const year = scolarYear ?? (await getCurrentSchoolYear()).year;
   const path = `/user/filter/promo?format=json&location=${location}&year=${year}&active=true`;
   const data = await intraCookieFetch<unknown>(userId, path);
   if (!Array.isArray(data)) return [];
@@ -122,9 +124,11 @@ export async function getIntraPromos(
 
 export async function getIntraStudents(
   userId: number,
-  params: { location: string; promo: string }
+  params: { location: string; promo: string; year?: number }
 ): Promise<IntraStudent[]> {
-  const { year, startDate } = await getCurrentSchoolYear();
+  const current = await getCurrentSchoolYear();
+  const year = params.year ?? current.year;
+  const { startDate } = current;
   const path = `/user/filter/user?format=json&location=${params.location}&year=${year}&active=true&promo=${params.promo}&offset=0`;
 
   const cookie = await getUserCookie(userId);

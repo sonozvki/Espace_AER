@@ -36,11 +36,11 @@ export type IntraStudentNotes = {
 };
 
 export const suiviApi = {
-  promos: (location = "FR/NCE") =>
-    apiFetch<string[]>(`/api/epitech/intra/promos?${new URLSearchParams({ location })}`),
+  promos: (year: number, location = "FR/NCE") =>
+    apiFetch<string[]>(`/api/epitech/intra/promos?${new URLSearchParams({ location, year: String(year) })}`),
 
-  students: (promo: string, location = "FR/NCE") =>
-    apiFetch<IntraStudent[]>(`/api/epitech/intra/students?${new URLSearchParams({ promo, location })}`),
+  students: (promo: string, year: number, location = "FR/NCE") =>
+    apiFetch<IntraStudent[]>(`/api/epitech/intra/students?${new URLSearchParams({ promo, location, year: String(year) })}`),
 
   studentNotes: (login: string) =>
     apiFetch<IntraStudentNotes>(`/api/epitech/intra/student/${encodeURIComponent(login)}/notes`),
