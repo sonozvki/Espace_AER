@@ -14,6 +14,7 @@ import { useGuardStats, useAerNetsoulStats, useAerActivityStats } from "@/featur
 import type { AerActivityStat } from "@/features/stats/api";
 import { useSchoolYear } from "@/features/school-year/hooks";
 import { yearLabel } from "@/features/school-year/api";
+import { MyEpitechTokenPanel } from "@/features/account/components/MyEpitechTokenPanel";
 
 const MONO = '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace';
 
@@ -121,6 +122,9 @@ export function SettingsPage() {
           </Tabs.Tab>
           <Tabs.Tab value="token" leftSection={<IconKey size={14} />}>
             Jeton intra
+          </Tabs.Tab>
+          <Tabs.Tab value="my-token" leftSection={<IconKey size={14} />}>
+            Jeton my
           </Tabs.Tab>
         </Tabs.List>
 
@@ -328,6 +332,11 @@ export function SettingsPage() {
               </Text>
             </Stack>
           </Paper>
+        </Tabs.Panel>
+
+        {/* ── Jeton my.epitech.eu ─────────────────────────────────── */}
+        <Tabs.Panel value="my-token" pt="md">
+          <MyEpitechTokenPanel />
         </Tabs.Panel>
       </Tabs>
     </Stack>
