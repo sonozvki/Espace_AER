@@ -11,6 +11,7 @@ const BASE_NAV_ITEMS = [
   { path: "/guards", label: "Gardes" },
   { path: "/toolbox", label: "Toolbox" },
   { path: "/suivi", label: "Trombi" },
+  { path: "/mytrombi", label: "myTrombi" },
   { path: "/moulis", label: "Moulis" },
   { path: "/annee", label: "Année & équipe" },
   { path: "/whitelist", label: "Whitelist" },
