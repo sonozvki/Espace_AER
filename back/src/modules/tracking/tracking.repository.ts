@@ -8,6 +8,7 @@ export type ActivityInput = {
   name: string;
   instanceCode: string;
   year: number;
+  cohorts: string[];
   start: Date | null;
   deadline: Date | null;
 };
@@ -118,6 +119,21 @@ export const trackingRepository = {
 
   findActivity(id: number) {
     return prisma.trackedActivity.findUnique({ where: { id } });
+  },
+
+  /** Met à jour la promo des étudiants dont elle a changé */
+  async setStudentCohorts(cohortByLogin: Map<string, string | null>) {
+    const current = await prisma.trackedStudent.findMany({ select: { login: true, cohort: true } });
+    const changed = current.filter((s) => cohortByLogin.has(s.login) && cohortByLogin.get(s.login) !== s.cohort);
+    if (changed.length === 0) return 0;
+    await prisma.$transaction(
+      changed.map((s) => prisma.trackedStudent.update({ where: { login: s.login }, data: { cohort: cohortByLogin.get(s.login) ?? null } }))
+    );
+    return changed.length;
+  },
+
+  findProjectStudentLinks(year: number) {
+    return prisma.trackedProjectStudent.findMany({ where: { activity: { year } }, select: { activityId: true, login: true } });
   },
 
   findStudents() {

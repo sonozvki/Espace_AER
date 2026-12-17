@@ -6,15 +6,14 @@ import { trackingRepository, type TestRunInput } from "./tracking.repository";
 import { getCurrentYear } from "@/modules/school-year/school-year.service";
 import { runMyEpitechSync } from "./tracking.my-sync";
 import { fetchAvatar } from "@/modules/my-epitech/my-epitech.service";
+import { COHORTS, activityCohorts, cohortLabel, studentCohort } from "./tracking.cohorts";
 import type {
-  ActivityInfo, ActivityOverview, StudentDetail, StudentOverview, StudentProject, SyncStatus,
+  ActivityInfo, ActivityOverview, CohortInfo, StudentDetail, StudentOverview, StudentProject, SyncStatus,
   TestRunDetail, TestRunSummary, TestRunType, TrackingAlert, MyProjectInfo, AchievementResult, PedagoIssue,
 } from "./tracking.types";
 
-// Périmètre suivi : promo tek1 PGE de Nice par défaut
+// Périmètre suivi : campus de Nice, promos de TRACKING_COHORTS (cf. tracking.cohorts.ts)
 const CITY = process.env["TRACKING_CITY"] ?? "NCE";
-const CURRICULUM = process.env["TRACKING_CURRICULUM"] ?? "PGE";
-const TEK_YEAR = Number(process.env["TRACKING_TEK_YEAR"] ?? 1);
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Une activité terminée depuis plus longtemps n'est plus resynchronisée (groupes, pushes) */
@@ -33,7 +32,7 @@ const RECENT_PROJECT_WINDOW = 30 * DAY;
 
 function isTracked(a: RawActivity): boolean {
   if (a.disabled) return false;
-  return (a.curricula?.curricula ?? []).some((c) => c.code === CURRICULUM && c.tekYear === TEK_YEAR);
+  return activityCohorts(a.curricula?.curricula ?? []).length > 0;
 }
 
 function toDate(s: string | null | undefined): Date | null {
@@ -93,6 +92,7 @@ async function runSync(): Promise<void> {
       name: a.projectTemplate.name,
       instanceCode: a.instance.instanceCode,
       year: a.instance.year,
+      cohorts: activityCohorts(a.curricula?.curricula ?? []),
       start: toDate(a.calendar.start),
       deadline: toDate(a.calendar.deadline ?? a.calendar.end),
     }))
@@ -173,6 +173,15 @@ async function runSync(): Promise<void> {
     console.error("[tracking] my.epitech :", err instanceof Error ? err.message : err);
   }
 
+  // 7. Promo de chaque étudiant, d'après ses modules (Hermes + éligibilités my.epitech)
+  try {
+    const changed = await recomputeCohorts(year);
+    console.log(`[tracking] promos : ${changed} étudiant(s) mis à jour`);
+  } catch (err) {
+    errors++;
+    console.error("[tracking] promos :", err instanceof Error ? err.message : err);
+  }
+
   if (errors > 0) status.lastError = `${errors} requête(s) en échec lors de la dernière synchro`;
 }
 
@@ -221,7 +230,27 @@ function activityInfo(a: Activity, now = Date.now()): ActivityInfo {
     start: a.start?.toISOString() ?? null,
     deadline: a.deadline?.toISOString() ?? null,
     status: state,
+    cohorts: a.cohorts,
   };
+}
+
+/** Recalcule la promo de chaque étudiant suivi ; renvoie le nombre de changements */
+export async function recomputeCohorts(year: number): Promise<number> {
+  const [activities, enrollments, links] = await Promise.all([
+    trackingRepository.findActivities(year),
+    trackingRepository.findEnrollments(year),
+    trackingRepository.findProjectStudentLinks(year),
+  ]);
+  const cohortsById = new Map(activities.map((a) => [a.id, a.cohorts]));
+  const byLogin = new Map<string, Set<number>>();
+  for (const e of [...enrollments, ...links]) {
+    byLogin.set(e.login, (byLogin.get(e.login) ?? new Set()).add(e.activityId));
+  }
+  const result = new Map<string, string | null>();
+  for (const [login, ids] of byLogin) {
+    result.set(login, studentCohort([...ids].map((id) => cohortsById.get(id) ?? []).filter((l) => l.length > 0)));
+  }
+  return trackingRepository.setStudentCohorts(result);
 }
 
 function runSummary(r: Run): TestRunSummary {
@@ -258,6 +287,7 @@ async function loadState(login?: string) {
   ]);
   const activityById = new Map(activities.map((a) => [a.id, a]));
   const nameByLogin = new Map(students.map((s) => [s.login, s.name]));
+  const cohortByLogin = new Map(students.map((s) => [s.login, s.cohort]));
 
   // Passages par (activité, étudiant), triés du plus ancien au plus récent
   const runsByKey = new Map<string, TestRunSummary[]>();
@@ -270,7 +300,7 @@ async function loadState(login?: string) {
       else runsByKey.set(k, [summary]);
     }
   }
-  return { activities, activityById, enrollments, runsByKey, nameByLogin };
+  return { activities, activityById, enrollments, runsByKey, nameByLogin, cohortByLogin, year };
 }
 
 function latestOf(history: TestRunSummary[], type: TestRunType): TestRunSummary | null {
@@ -400,8 +430,8 @@ export function splitName(name: string, login: string): { firstName: string; las
 
 const avg = (xs: number[]) => (xs.length > 0 ? Math.round(xs.reduce((s, r) => s + r, 0) / xs.length) : null);
 
-export async function getOverview(): Promise<{ students: StudentOverview[]; alerts: TrackingAlert[] }> {
-  const { activityById, enrollments, runsByKey, nameByLogin } = await loadState();
+export async function getOverview(): Promise<{ students: StudentOverview[]; alerts: TrackingAlert[]; cohorts: CohortInfo[] }> {
+  const { activityById, enrollments, runsByKey, nameByLogin, cohortByLogin, year } = await loadState();
   const unregistered = await trackingRepository.findUnregistered(await getCurrentYear());
   const alerts = [
     ...unregisteredAlerts(unregistered, activityById, nameByLogin),
@@ -436,6 +466,7 @@ export async function getOverview(): Promise<{ students: StudentOverview[]; aler
     return {
       login,
       name,
+      cohort: cohortByLogin.get(login) ?? null,
       ...splitName(name, login),
       recentProjects,
       avgPassRate: avg(rates),
@@ -451,7 +482,12 @@ export async function getOverview(): Promise<{ students: StudentOverview[]; aler
   });
 
   students.sort((a, b) => a.name.localeCompare(b.name));
-  return { students, alerts };
+  const cohorts: CohortInfo[] = COHORTS.map((c) => ({
+    key: c.key,
+    label: cohortLabel(c, year),
+    studentsCount: students.filter((s) => s.cohort === c.key).length,
+  }));
+  return { students, alerts, cohorts };
 }
 
 type ProjectStudentRow = Awaited<ReturnType<typeof trackingRepository.findProjectStudents>>[number];
@@ -523,6 +559,7 @@ export async function getStudentDetail(login: string): Promise<StudentDetail | n
   return {
     login,
     name: student.name,
+    cohort: student.cohort,
     ...splitName(student.name, login),
     projects,
     unregistered,

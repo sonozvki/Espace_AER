@@ -69,9 +69,13 @@ function Rate({ rate }: { rate: number | null }) {
 
 const STALE_PUSH_DAYS = 5;
 
-function PromoTab() {
+function PromoTab({ cohort }: { cohort: string | null }) {
   const navigate = useNavigate();
-  const { data, isLoading } = useTrackingOverview();
+  const { data: raw, isLoading } = useTrackingOverview();
+  const data = useMemo(
+    () => raw && { ...raw, students: raw.students.filter((s) => cohort === null || s.cohort === cohort) },
+    [raw, cohort]
+  );
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("avgPassRate");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -176,9 +180,14 @@ function PromoTab() {
   );
 }
 
-function AlertsTab() {
+function AlertsTab({ cohort }: { cohort: string | null }) {
   const navigate = useNavigate();
-  const { data, isLoading } = useTrackingOverview();
+  const { data: raw, isLoading } = useTrackingOverview();
+  const data = useMemo(() => {
+    if (!raw || cohort === null) return raw;
+    const logins = new Set(raw.students.filter((s) => s.cohort === cohort).map((s) => s.login));
+    return { ...raw, alerts: raw.alerts.filter((a) => logins.has(a.login)) };
+  }, [raw, cohort]);
   const [kind, setKind] = useState<string>("all");
 
   if (isLoading) return <Center py="xl"><Loader /></Center>;
@@ -229,13 +238,13 @@ function AlertsTab() {
 const STATUS_LABEL = { ongoing: "En cours", finished: "Terminé", upcoming: "À venir" } as const;
 const STATUS_COLOR = { ongoing: "blue", finished: "gray", upcoming: "teal" } as const;
 
-function ProjectsTab() {
+function ProjectsTab({ cohort }: { cohort: string | null }) {
   const { data, isLoading } = useTrackingActivities();
   const [showUpcoming, setShowUpcoming] = useState(false);
   if (isLoading) return <Center py="xl"><Loader /></Center>;
 
   const rows = (data ?? [])
-    .filter((a) => showUpcoming || a.status !== "upcoming")
+    .filter((a) => (cohort === null || a.cohorts.includes(cohort)) && (showUpcoming || a.status !== "upcoming"))
     .sort((a, b) => (b.start ?? "").localeCompare(a.start ?? ""));
 
   return (
@@ -282,19 +291,44 @@ function ProjectsTab() {
   );
 }
 
+const COHORT_KEY = "mytrombi.cohort";
+
+function readCohort(): string | null {
+  try { return localStorage.getItem(COHORT_KEY); } catch { return null; }
+}
+
 export function MyTrombiPage() {
   const { data } = useTrackingOverview();
-  const critical = (data?.alerts ?? []).filter((a) => a.severity === "critical").length;
+  const [stored, setStored] = useState<string | null>(readCohort);
+  const cohorts = data?.cohorts ?? [];
+  // Promo choisie (mémorisée), sinon la première qui a des étudiants
+  const cohort = cohorts.find((c) => c.key === stored)?.key
+    ?? cohorts.find((c) => c.studentsCount > 0)?.key ?? cohorts[0]?.key ?? null;
+  const chooseCohort = (key: string) => {
+    setStored(key);
+    try { localStorage.setItem(COHORT_KEY, key); } catch { /* stockage indisponible */ }
+  };
+  const cohortLogins = new Set((data?.students ?? []).filter((s) => s.cohort === cohort).map((s) => s.login));
+  const critical = (data?.alerts ?? []).filter((a) => a.severity === "critical" && (cohort === null || cohortLogins.has(a.login))).length;
 
   return (
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <Stack gap={2}>
           <Title order={2} ff="Anton, sans-serif">myTrombi</Title>
-          <Text size="sm" c="dimmed">Suivi de la promo tek1 : moulinette, pushes et alertes (source : Hermes)</Text>
+          <Text size="sm" c="dimmed">Suivi des promos : moulinette, pushes et alertes (sources : Hermes, my.epitech)</Text>
         </Stack>
         <SyncBar />
       </Group>
+
+      {cohorts.length > 1 && cohort && (
+        <SegmentedControl
+          value={cohort}
+          onChange={chooseCohort}
+          data={cohorts.map((c) => ({ value: c.key, label: `${c.label} (${c.studentsCount})` }))}
+          style={{ alignSelf: "flex-start" }}
+        />
+      )}
 
       <Tabs defaultValue="promo" keepMounted={false}>
         <Tabs.List mb="md">
@@ -308,9 +342,9 @@ export function MyTrombiPage() {
           </Tabs.Tab>
           <Tabs.Tab value="projects" leftSection={<IconListDetails size={14} />}>Projets</Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="promo"><PromoTab /></Tabs.Panel>
-        <Tabs.Panel value="alerts"><AlertsTab /></Tabs.Panel>
-        <Tabs.Panel value="projects"><ProjectsTab /></Tabs.Panel>
+        <Tabs.Panel value="promo"><PromoTab cohort={cohort} /></Tabs.Panel>
+        <Tabs.Panel value="alerts"><AlertsTab cohort={cohort} /></Tabs.Panel>
+        <Tabs.Panel value="projects"><ProjectsTab cohort={cohort} /></Tabs.Panel>
       </Tabs>
     </Stack>
   );

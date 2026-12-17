@@ -40,7 +40,12 @@ export type ActivityInfo = {
   start: string | null;
   deadline: string | null;
   status: "upcoming" | "ongoing" | "finished";
+  /** Promos suivies concernées (PGE1, BACH1…) */
+  cohorts: string[];
 };
+
+/** Promo suivie, avec son libellé (« PGE 2031 », « Bach1 ») */
+export type CohortInfo = { key: string; label: string; studentsCount: number };
 
 export type AlertKind = "empty_repo" | "inactive" | "banned" | "delivery_failed" | "regression" | "not_registered";
 export type AlertSeverity = "critical" | "warning";
@@ -58,6 +63,7 @@ export type TrackingAlert = {
 export type StudentOverview = {
   login: string;
   name: string;
+  cohort: string | null;
   firstName: string;
   lastName: string;
   /** Moyenne des passRate du dernier passage de chaque projet */
@@ -130,6 +136,7 @@ export type StudentProject = {
 export type StudentDetail = {
   login: string;
   name: string;
+  cohort: string | null;
   firstName: string;
   lastName: string;
   projects: StudentProject[];

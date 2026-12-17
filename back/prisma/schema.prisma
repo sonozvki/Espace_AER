@@ -136,6 +136,7 @@ model TrackedActivity {
   name         String
   instanceCode String
   year         Int
+  cohorts      String[]  @default([]) // promos suivies concernées : PGE1, BACH1, BACH2…
   start        DateTime?
   deadline     DateTime?
   syncedAt     DateTime  @default(now())
@@ -177,6 +178,7 @@ model TrackedProjectStudent {
 model TrackedStudent {
   login     String   @id // email Epitech
   name      String
+  cohort    String? // promo déduite des modules suivis (PGE1, BACH1, BACH2…)
   updatedAt DateTime @updatedAt
 
   enrollments TrackedEnrollment[]
