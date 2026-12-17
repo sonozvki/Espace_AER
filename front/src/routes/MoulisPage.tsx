@@ -474,6 +474,10 @@ export function MoulisPage() {
   const filteredModules = (modules ?? []).filter((m) =>
     m.toLowerCase().includes(moduleSearch.toLowerCase())
   );
+  const moduleSections = [
+    { label: "PGE", modules: filteredModules.filter((m) => m.startsWith("G-")) },
+    { label: "Bachelor", modules: filteredModules.filter((m) => m.startsWith("B-")) },
+  ].filter((s) => s.modules.length > 0);
   const projectOptions = (projects ?? []).map((p) => ({ value: p, label: p }));
   const allChecked = !!groups && groups.length > 0 && checked.size === groups.length;
   const indeterminate = checked.size > 0 && !allChecked;
@@ -494,8 +498,11 @@ export function MoulisPage() {
               size="xs"
               w={200}
             />
-            <Group gap={6} wrap="wrap">
-              {filteredModules.map((m) => (
+            {moduleSections.map((section) => (
+            <Stack key={section.label} gap={4}>
+              <Text size="xs" fw={700} c="dimmed" tt="uppercase">{section.label}</Text>
+              <Group gap={6} wrap="wrap">
+              {section.modules.map((m) => (
                 <Button
                   key={m}
                   size="xs"
@@ -507,7 +514,9 @@ export function MoulisPage() {
                   {m}
                 </Button>
               ))}
-            </Group>
+              </Group>
+            </Stack>
+            ))}
           </Stack>
         )}
 
