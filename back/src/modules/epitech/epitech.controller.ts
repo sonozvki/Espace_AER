@@ -3,7 +3,6 @@ import { verifySession, COOKIE } from "@/auth/session";
 import { httpStatus } from "@/lib/http";
 import { getCurrentSchoolYear } from "@/modules/school-year/school-year.service";
 import {
-  getMyActivities,
   getIntraPromos,
   getIntraStudents,
   getStudentsFromCache,
@@ -28,20 +27,6 @@ export const epitechController = new Elysia({ prefix: "/epitech" })
     if (!token) throw httpStatus(401, { error: "Non authentifié" });
     return { session: await verifySession(token) };
   })
-
-  .get(
-    "/activities",
-    async ({ session, query }) => {
-      try {
-        return await getMyActivities(Number(session.sub), query.start, query.end);
-      } catch (err) {
-        return handleEpitechError(err);
-      }
-    },
-    {
-      query: t.Object({ start: t.String(), end: t.String() }),
-    }
-  )
 
   .get(
     "/intra/promos",

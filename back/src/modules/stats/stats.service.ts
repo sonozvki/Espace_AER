@@ -3,6 +3,8 @@ import { decrypt } from "@/lib/crypto";
 import { isoDay } from "@/lib/dates";
 import { getUserCookie, fetchIntra, EpitechTokenMissingError } from "@/modules/epitech/epitech.service";
 import { getSchoolYearBounds, activeAerWhere, guardAerWhere } from "@/modules/school-year/school-year.service";
+import { getSharedAccessToken } from "@/modules/my-epitech/my-epitech.service";
+import { fetchInstructorActivities } from "@/modules/my-epitech/my-epitech.activities";
 
 /**
  * Bornes et AER concernés pour une année scolaire (courante par défaut).
@@ -111,19 +113,28 @@ export async function getAerNetsoulStats(requestingUserId: number, year?: number
 
 // Activités
 
+export type ActivitySource = "intra" | "my";
+
 export type AerActivityItem = {
   title: string;
   type: string;
   moduleTitle: string;
+  /** Heure de Paris, « YYYY-MM-DDTHH:mm:ss » */
   start: string;
+  source: ActivitySource;
 };
+
+/** Activités d'une source : null = source indisponible (pas de jeton, erreur) */
+export type ActivitySourceStat = { count: number; activities: AerActivityItem[] } | null;
 
 export type AerActivityStat = {
   userId: number;
   name: string;
   email: string;
-  count: number | null;
-  activities: AerActivityItem[] | null;
+  intra: ActivitySourceStat;
+  my: ActivitySourceStat;
+  /** Intra + my.epitech, sans doublon (même créneau, même activité) */
+  merged: ActivitySourceStat;
 };
 
 type RawEvent = {
@@ -134,48 +145,87 @@ type RawEvent = {
   status_manager?: string | null;
 };
 
+const parisFormat = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+});
+/** ISO UTC → « YYYY-MM-DDTHH:mm:ss » à l'heure de Paris (même format que l'intra) */
+const toParis = (iso: string) => parisFormat.format(new Date(iso)).replace(" ", "T");
+
+const normTitle = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** Même créneau (à la minute) et titre proche → même activité vue par les deux sources */
+const sameActivity = (a: AerActivityItem, b: AerActivityItem) =>
+  a.start.slice(0, 16) === b.start.slice(0, 16)
+  && (normTitle(a.title).includes(normTitle(b.title)) || normTitle(b.title).includes(normTitle(a.title)));
+
+function mergeSources(intra: ActivitySourceStat, my: ActivitySourceStat): ActivitySourceStat {
+  if (!intra && !my) return null;
+  const list = [...(my?.activities ?? [])];
+  for (const a of intra?.activities ?? []) if (!list.some((b) => sameActivity(a, b))) list.push(a);
+  list.sort((x, y) => x.start.localeCompare(y.start));
+  return { count: list.length, activities: list };
+}
+
+async function intraActivities(epitechToken: string | null, start: string, end: string): Promise<ActivitySourceStat> {
+  if (!epitechToken) return null;
+  try {
+    const data = await fetchIntra<RawEvent[]>(decrypt(epitechToken), `/planning/load?format=json&start=${start}&end=${end}`);
+    const activities = (Array.isArray(data) ? data : [])
+      .filter((e) => e.status_manager != null && e.status_manager !== "")
+      .map((e): AerActivityItem => ({
+        title: e.acti_title ?? "",
+        type: e.type_title ?? "",
+        moduleTitle: e.titlemodule ?? "",
+        start: (e.start ?? "").replace(" ", "T"),
+        source: "intra",
+      }))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    return { count: activities.length, activities };
+  } catch {
+    return null;
+  }
+}
+
+async function myActivities(token: string | null, login: string, from: Date, to: Date): Promise<ActivitySourceStat> {
+  if (!token) return null;
+  try {
+    // « Effectuées » : seulement ce qui est terminé
+    const now = Date.now();
+    const activities = (await fetchInstructorActivities(token, login, from, to))
+      .filter((a) => new Date(a.end).getTime() <= now)
+      .map((a): AerActivityItem => ({
+        title: a.title,
+        type: a.isExam ? "Exam" : a.title.split(" - ")[0] ?? "",
+        moduleTitle: a.unitName ?? a.unitCode,
+        start: toParis(a.start),
+        source: "my",
+      }));
+    return { count: activities.length, activities };
+  } catch {
+    return null;
+  }
+}
+
 export async function getAerActivityStats(year?: number): Promise<AerActivityStat[]> {
-  const { startDay: start, endDay: end, userWhere } = await statsScope(year);
+  const { start: from, end, startDay: start, endDay, userWhere } = await statsScope(year);
+  const to = end < new Date() ? end : new Date();
 
   const users = await prisma.user.findMany({
     where: userWhere,
-    select: { id: true, name: true, email: true, epitechToken: true },
+    select: { id: true, name: true, email: true, epitechToken: true, myEpitechLogin: true },
   });
+  // Un seul jeton my.epitech suffit : le filtre « instructors » prend le login de chaque AER
+  const myToken = await getSharedAccessToken().catch(() => null);
 
   const results = await Promise.all(
-    users.map(async (u) => {
-      if (!u.epitechToken) {
-        return { userId: u.id, name: u.name, email: u.email, count: null, activities: null };
-      }
-
-      try {
-        const cookie = decrypt(u.epitechToken);
-        const data = await fetchIntra<RawEvent[]>(
-          cookie,
-          `/planning/load?format=json&start=${start}&end=${end}`
-        );
-        const staffActivities = (Array.isArray(data) ? data : [])
-          .filter((e) => e.status_manager != null && e.status_manager !== "")
-          .map((e) => ({
-            title: e.acti_title ?? "",
-            type: e.type_title ?? "",
-            moduleTitle: e.titlemodule ?? "",
-            start: e.start ?? "",
-          }))
-          .sort((a, b) => a.start.localeCompare(b.start));
-
-        return {
-          userId: u.id,
-          name: u.name,
-          email: u.email,
-          count: staffActivities.length,
-          activities: staffActivities,
-        };
-      } catch {
-        return { userId: u.id, name: u.name, email: u.email, count: null, activities: null };
-      }
+    users.map(async (u): Promise<AerActivityStat> => {
+      const [intra, my] = await Promise.all([
+        intraActivities(u.epitechToken, start, endDay),
+        myActivities(myToken, u.myEpitechLogin ?? u.email, from, to),
+      ]);
+      return { userId: u.id, name: u.name, email: u.email, intra, my, merged: mergeSources(intra, my) };
     })
   );
 
-  return results.sort((a, b) => (b.count ?? -1) - (a.count ?? -1));
+  return results.sort((a, b) => (b.merged?.count ?? -1) - (a.merged?.count ?? -1));
 }

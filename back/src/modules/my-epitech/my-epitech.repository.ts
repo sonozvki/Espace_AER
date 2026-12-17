@@ -22,3 +22,11 @@ export function findUsersWithAuth() {
     orderBy: { myEpitechExpiresAt: "desc" },
   });
 }
+
+/** Login my.epitech d'un utilisateur : celui du jeton enregistré, sinon son email Microsoft */
+export function findIdentity(userId: number) {
+  return prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, myEpitechLogin: true, myEpitechAuth: true },
+  });
+}

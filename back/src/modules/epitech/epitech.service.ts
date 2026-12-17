@@ -5,31 +5,6 @@ import { getCurrentSchoolYear } from "@/modules/school-year/school-year.service"
 
 const INTRA_BASE = "https://intra.epitech.eu";
 
-type RawEvent = {
-  codemodule?: string;
-  titlemodule?: string;
-  acti_title?: string;
-  type_title?: string;
-  start?: string;
-  end?: string;
-  codeevent?: string;
-  codeacti?: string;
-  room?: { code?: string } | null;
-  status_manager?: string | null;
-};
-
-export type EpitechActivity = {
-  id: string;
-  module: string;
-  moduleTitle: string;
-  title: string;
-  type: string;
-  start: string;
-  end: string;
-  room: string | null;
-  status: string | null;
-};
-
 export type IntraStudent = {
   login: string;
   firstName: string;
@@ -235,31 +210,6 @@ export async function saveStudentsToCache(students: IntraStudent[], promo: strin
         : prisma.studentCache.create({ data: { ...data, login: s.login, promo, location } });
     })
   );
-}
-
-export async function getMyActivities(
-  userId: number,
-  start: string,
-  end: string
-): Promise<EpitechActivity[]> {
-  const url = `/planning/load?format=json&start=${start}&end=${end}`;
-  const data = await intraCookieFetch<unknown>(userId, url);
-  const events: RawEvent[] = Array.isArray(data) ? (data as RawEvent[]) : [];
-
-  return events
-    .filter((e) => e.status_manager != null && e.status_manager !== "")
-    .map((e) => ({
-      id: e.codeevent ?? e.codeacti ?? `${e.codemodule ?? "?"}-${e.start ?? ""}`,
-      module: e.codemodule ?? "",
-      moduleTitle: e.titlemodule ?? "",
-      title: e.acti_title ?? "",
-      type: e.type_title ?? "",
-      start: e.start ?? "",
-      end: e.end ?? "",
-      room: e.room?.code ?? null,
-      status: e.status_manager ?? null,
-    }))
-    .sort((a, b) => a.start.localeCompare(b.start));
 }
 
 export async function getStudentNotes(userId: number, login: string): Promise<IntraStudentNotes> {

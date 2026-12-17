@@ -15,20 +15,31 @@ export type AerNetsoulStat = {
   totalHours: number | null;
 };
 
+export type ActivitySource = "intra" | "my";
+
 export type AerActivityItem = {
   title: string;
   type: string;
   moduleTitle: string;
+  /** Heure de Paris, « YYYY-MM-DDTHH:mm:ss » */
   start: string;
+  source: ActivitySource;
 };
+
+/** null = source indisponible (pas de jeton) */
+export type ActivitySourceStat = { count: number; activities: AerActivityItem[] } | null;
 
 export type AerActivityStat = {
   userId: number;
   name: string;
   email: string;
-  count: number | null;
-  activities: AerActivityItem[] | null;
+  intra: ActivitySourceStat;
+  my: ActivitySourceStat;
+  /** Intra + my.epitech sans doublon */
+  merged: ActivitySourceStat;
 };
+
+export type ActivityView = "merged" | "my" | "intra";
 
 const yearQs = (year?: number) => (year ? `?year=${year}` : "");
 
