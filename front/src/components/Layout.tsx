@@ -1,6 +1,6 @@
-import { AppShell, Burger, Group, NavLink, Text, ActionIcon, useMantineColorScheme } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
-import { IconSun, IconMoon } from "@tabler/icons-react";
+import { AppShell, Burger, Group, NavLink, Text, ActionIcon, Tooltip, useMantineColorScheme } from "@mantine/core";
+import { useDisclosure, useLocalStorage } from "@mantine/hooks";
+import { IconSun, IconMoon, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from "@tabler/icons-react";
 import { Outlet, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { BASE_URL } from "@/lib/api";
@@ -18,10 +18,29 @@ const BASE_NAV_ITEMS = [
   { path: "/settings", label: "Mon compte" },
 ];
 
+function NavItems({ onNavigate, onLogout }: { onNavigate: (path: string) => void; onLogout: () => void }) {
+  const location = useLocation();
+  return (
+    <>
+      {BASE_NAV_ITEMS.map((item) => (
+        <NavLink
+          key={item.path}
+          label={item.label}
+          active={location.pathname.startsWith(item.path)}
+          onClick={() => onNavigate(item.path)}
+          mb={4}
+        />
+      ))}
+      <NavLink label="Se déconnecter" mt="auto" c="red" onClick={onLogout} />
+    </>
+  );
+}
+
 export function Layout() {
   const [opened, { toggle, close }] = useDisclosure();
+  // Ordinateur : barre latérale affichée ou repliée (mémorisé)
+  const [docked, setDocked] = useLocalStorage({ key: "layout.sidebar-docked", defaultValue: true });
   const navigate = useNavigate();
-  const location = useLocation();
   const { user, isLoading, isAuthenticated } = useAuth();
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
 
@@ -36,7 +55,7 @@ export function Layout() {
   return (
     <AppShell
       header={{ height: 56 }}
-      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !opened } }}
+      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !opened, desktop: !docked } }}
       padding="md"
     >
       <AppShell.Header
@@ -52,6 +71,17 @@ export function Layout() {
               size="sm"
               color={colorScheme === "light" ? "white" : undefined}
             />
+            <Tooltip label={docked ? "Replier le menu" : "Afficher le menu"} withArrow>
+              <ActionIcon
+                visibleFrom="sm"
+                variant="subtle"
+                color={colorScheme === "light" ? "white" : "gray"}
+                onClick={() => setDocked(!docked)}
+                aria-label={docked ? "Replier le menu" : "Afficher le menu"}
+              >
+                {docked ? <IconLayoutSidebarLeftCollapse size={20} /> : <IconLayoutSidebarLeftExpand size={20} />}
+              </ActionIcon>
+            </Tooltip>
             <Text ff="Anton, sans-serif" size="xl" c={colorScheme === "light" ? "white" : "epitech.4"}>
               Espace AER
             </Text>
@@ -73,25 +103,7 @@ export function Layout() {
       </AppShell.Header>
 
       <AppShell.Navbar p="xs" bg="var(--epi-panel)" style={{ borderRight: "1px solid var(--epi-border)" }}>
-        {BASE_NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.path}
-            label={item.label}
-            active={location.pathname.startsWith(item.path)}
-            onClick={() => {
-              navigate(item.path);
-              close();
-            }}
-            mb={4}
-          />
-        ))}
-
-        <NavLink
-          label="Se déconnecter"
-          mt="auto"
-          c="red"
-          onClick={handleLogout}
-        />
+        <NavItems onNavigate={(path) => { navigate(path); close(); }} onLogout={handleLogout} />
       </AppShell.Navbar>
 
       <AppShell.Main bg="var(--epi-bg)" className="epi-dotted">
