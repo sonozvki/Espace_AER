@@ -9,3 +9,18 @@ export type MyEpitechStatus = {
   /** true si un refresh token est stocké */
   refreshable: boolean;
 };
+
+/** Activité my.epitech où l'utilisateur est intervenant (défense, exam, pitch…) */
+export type MyActivity = {
+  id: number;
+  title: string;
+  unitCode: string;
+  unitName: string | null;
+  start: string;
+  end: string;
+  rooms: string[];
+  registrationsCount: number;
+  isExam: boolean;
+  /** Autres intervenants de la session (prénom nom) */
+  coInstructors: string[];
+};

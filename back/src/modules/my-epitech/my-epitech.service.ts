@@ -204,7 +204,7 @@ export async function getSharedAccessToken(): Promise<string> {
 export class MyEpitechHttpError extends Error {
   constructor(public status: number, path: string) {
     // Pas de login en clair dans les messages (ils finissent dans les logs)
-    super(`my.epitech ${status} sur ${path.split("?")[0]!.replace(/[^/]+@[^/]+/g, "<login>")}`);
+    super(`my.epitech ${status} sur ${path.split("?")[0]!.replace(/[^/]+(@|%40)[^/]+/gi, "<login>")}`);
   }
 }
 

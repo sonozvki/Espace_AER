@@ -2,9 +2,18 @@ import { Elysia, t } from "elysia";
 import { z } from "zod";
 import { verifySession, COOKIE } from "@/auth/session";
 import { httpStatus } from "@/lib/http";
-import { clearToken, getStatus, saveToken, MyEpitechUpstreamError } from "./my-epitech.service";
+import {
+  clearToken, getStatus, saveToken, MyEpitechHttpError, MyEpitechTokenInvalidError, MyEpitechTokenMissingError,
+  MyEpitechUpstreamError,
+} from "./my-epitech.service";
+import { getMyActivities, MAX_RANGE_DAYS } from "./my-epitech.activities";
 
 const TokenBodySchema = z.object({ token: z.string().min(20).max(20_000) });
+
+const ActivitiesQuerySchema = z
+  .object({ from: z.coerce.date(), to: z.coerce.date() })
+  .refine((q) => q.to > q.from, "to doit suivre from")
+  .refine((q) => q.to.getTime() - q.from.getTime() <= MAX_RANGE_DAYS * 86_400_000, "période trop longue");
 
 export const myEpitechController = new Elysia({ prefix: "/my-epitech" })
   .derive(async ({ cookie }) => {
@@ -36,4 +45,23 @@ export const myEpitechController = new Elysia({ prefix: "/my-epitech" })
   .delete("/token", async ({ session }) => {
     await clearToken(Number(session.sub));
     return getStatus(Number(session.sub));
-  });
+  })
+
+  .get(
+    "/activities",
+    async ({ session, query }) => {
+      const parsed = ActivitiesQuerySchema.safeParse(query);
+      if (!parsed.success) return httpStatus(400, { error: "invalid_range" });
+      try {
+        return await getMyActivities(Number(session.sub), parsed.data.from, parsed.data.to);
+      } catch (err) {
+        if (err instanceof MyEpitechTokenMissingError) return httpStatus(409, { error: "no_token" });
+        if (err instanceof MyEpitechTokenInvalidError) return httpStatus(409, { error: "token_invalid" });
+        if (err instanceof MyEpitechHttpError || err instanceof MyEpitechUpstreamError) {
+          return httpStatus(502, { error: "upstream_error" });
+        }
+        throw err;
+      }
+    },
+    { query: t.Object({ from: t.String(), to: t.String() }) }
+  );
