@@ -66,3 +66,13 @@ export function useClearMyEpitechToken() {
     onError: () => notifications.show({ message: "Erreur lors de la suppression du jeton", color: "red" }),
   });
 }
+
+/** Activités my.epitech où l'utilisateur est intervenant, entre from et to */
+export function useMyActivities(from: Date, to: Date) {
+  return useQuery({
+    queryKey: ["my-epitech", "activities", from.toISOString(), to.toISOString()],
+    queryFn: () => myEpitechApi.activities(from, to),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  });
+}
