@@ -168,10 +168,16 @@ export async function getGroupTrend(module: string, project: string, group: stri
     });
 }
 
+/** Modules PGE (G-…) et bachelors (B-…) ; l'instance Nice (NCE-2-1, NCE-1-1…) est découverte par projet */
+const MODULE_PREFIXES = ["G-", "B-"];
+
 export async function getModules(): Promise<string[]> {
   const data = await jGet<{ jobs: { name: string }[] }>("/api/json?tree=jobs[name]");
   if (!data) return [];
-  return data.jobs.filter((j) => j.name.startsWith("G-")).map((j) => j.name);
+  return data.jobs
+    .map((j) => j.name)
+    .filter((name) => MODULE_PREFIXES.some((p) => name.startsWith(p)))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export async function getProjects(module: string): Promise<string[]> {
