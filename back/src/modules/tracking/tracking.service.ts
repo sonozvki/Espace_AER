@@ -97,6 +97,11 @@ async function runSync(): Promise<void> {
       deadline: toDate(a.calendar.deadline ?? a.calendar.end),
     }))
   );
+  // Les cohortes des activités viennent d'être (re)écrites : recalcul immédiat des promos,
+  // sans attendre la fin de la synchro (longue, et interrompue si une étape plante)
+  await recomputeCohorts(year).catch((err) =>
+    console.error("[tracking] promos :", err instanceof Error ? err.message : err)
+  );
 
   const started = raw.filter((a) => (toDate(a.calendar.start)?.getTime() ?? 0) <= now);
   const known = new Set((await trackingRepository.findEnrollments(year)).map((e) => e.activityId));
