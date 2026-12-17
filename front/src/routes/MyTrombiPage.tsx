@@ -69,11 +69,15 @@ function Rate({ rate }: { rate: number | null }) {
 
 const STALE_PUSH_DAYS = 5;
 
+/** « NONE » = étudiants dont la promo n'est pas encore déterminée */
+const inCohort = (studentCohort: string | null | undefined, cohort: string | null) =>
+  cohort === null || (cohort === "NONE" ? !studentCohort : studentCohort === cohort);
+
 function PromoTab({ cohort }: { cohort: string | null }) {
   const navigate = useNavigate();
   const { data: raw, isLoading } = useTrackingOverview();
   const data = useMemo(
-    () => raw && { ...raw, students: raw.students.filter((s) => cohort === null || s.cohort === cohort) },
+    () => raw && { ...raw, students: raw.students.filter((s) => inCohort(s.cohort, cohort)) },
     [raw, cohort]
   );
   const [search, setSearch] = useState("");
@@ -185,8 +189,7 @@ function AlertsTab({ cohort }: { cohort: string | null }) {
   const { data: raw, isLoading } = useTrackingOverview();
   const data = useMemo(() => {
     if (!raw || cohort === null) return raw;
-    const logins = new Set(raw.students.filter((s) => s.cohort === cohort).map((s) => s.login));
-    return { ...raw, alerts: raw.alerts.filter((a) => logins.has(a.login)) };
+    return { ...raw, alerts: raw.alerts.filter((a) => inCohort(a.cohort, cohort)) };
   }, [raw, cohort]);
   const [kind, setKind] = useState<string>("all");
 
@@ -244,7 +247,7 @@ function ProjectsTab({ cohort }: { cohort: string | null }) {
   if (isLoading) return <Center py="xl"><Loader /></Center>;
 
   const rows = (data ?? [])
-    .filter((a) => (cohort === null || a.cohorts.includes(cohort)) && (showUpcoming || a.status !== "upcoming"))
+    .filter((a) => (cohort === null || cohort === "NONE" || a.cohorts.includes(cohort)) && (showUpcoming || a.status !== "upcoming"))
     .sort((a, b) => (b.start ?? "").localeCompare(a.start ?? ""));
 
   return (
@@ -308,8 +311,7 @@ export function MyTrombiPage() {
     setStored(key);
     try { localStorage.setItem(COHORT_KEY, key); } catch { /* stockage indisponible */ }
   };
-  const cohortLogins = new Set((data?.students ?? []).filter((s) => s.cohort === cohort).map((s) => s.login));
-  const critical = (data?.alerts ?? []).filter((a) => a.severity === "critical" && (cohort === null || cohortLogins.has(a.login))).length;
+  const critical = (data?.alerts ?? []).filter((a) => a.severity === "critical" && inCohort(a.cohort, cohort)).length;
 
   return (
     <Stack gap="lg">

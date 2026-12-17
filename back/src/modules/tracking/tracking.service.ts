@@ -6,7 +6,7 @@ import { trackingRepository, type TestRunInput } from "./tracking.repository";
 import { getCurrentYear } from "@/modules/school-year/school-year.service";
 import { runMyEpitechSync } from "./tracking.my-sync";
 import { fetchAvatar } from "@/modules/my-epitech/my-epitech.service";
-import { COHORTS, activityCohorts, cohortLabel, studentCohort } from "./tracking.cohorts";
+import { COHORTS, NO_COHORT, activityCohorts, cohortLabel, studentCohort } from "./tracking.cohorts";
 import type {
   ActivityInfo, ActivityOverview, CohortInfo, StudentDetail, StudentOverview, StudentProject, SyncStatus,
   TestRunDetail, TestRunSummary, TestRunType, TrackingAlert, MyProjectInfo, AchievementResult, PedagoIssue,
@@ -433,10 +433,11 @@ const avg = (xs: number[]) => (xs.length > 0 ? Math.round(xs.reduce((s, r) => s 
 export async function getOverview(): Promise<{ students: StudentOverview[]; alerts: TrackingAlert[]; cohorts: CohortInfo[] }> {
   const { activityById, enrollments, runsByKey, nameByLogin, cohortByLogin, year } = await loadState();
   const unregistered = await trackingRepository.findUnregistered(await getCurrentYear());
+  // La promo vient de tous les étudiants suivis : un non-inscrit sans groupe Hermes doit rester visible
   const alerts = [
     ...unregisteredAlerts(unregistered, activityById, nameByLogin),
     ...computeAlerts(enrollments, activityById, runsByKey, nameByLogin),
-  ];
+  ].map((a) => ({ ...a, cohort: cohortByLogin.get(a.login) ?? null }));
 
   const byLogin = new Map<string, Enrollment[]>();
   for (const e of enrollments) byLogin.set(e.login, [...(byLogin.get(e.login) ?? []), e]);
@@ -487,6 +488,9 @@ export async function getOverview(): Promise<{ students: StudentOverview[]; aler
     label: cohortLabel(c, year),
     studentsCount: students.filter((s) => s.cohort === c.key).length,
   }));
+  // Promo inconnue (ex. juste après la migration, avant la première synchro) : onglet à part
+  const unassigned = students.filter((s) => s.cohort === null).length;
+  if (unassigned > 0) cohorts.push({ key: NO_COHORT, label: "Sans promo", studentsCount: unassigned });
   return { students, alerts, cohorts };
 }
 

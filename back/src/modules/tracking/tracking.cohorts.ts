@@ -22,6 +22,9 @@ function parseCohorts(): CohortDef[] {
 
 export const COHORTS = parseCohorts();
 
+/** Clé de filtre des étudiants dont la promo n'est pas (encore) déterminée */
+export const NO_COHORT = "NONE";
+
 /** Cohortes suivies auxquelles appartient une activité Hermes */
 export function activityCohorts(curricula: { code: string; tekYear: number }[]): string[] {
   return COHORTS.filter((c) => curricula.some((x) => x.code === c.curriculum && x.tekYear === c.tekYear)).map((c) => c.key);

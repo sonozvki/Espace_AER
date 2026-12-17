@@ -55,6 +55,8 @@ export type TrackingAlert = {
   severity: AlertSeverity;
   login: string;
   name: string;
+  /** Promo de l'étudiant (renseignée dans la vue d'ensemble) */
+  cohort?: string | null;
   activityId: number;
   activityName: string;
   message: string;
