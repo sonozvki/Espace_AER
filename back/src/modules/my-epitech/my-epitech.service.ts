@@ -146,7 +146,14 @@ export async function getStatus(userId: number): Promise<MyEpitechStatus> {
  * Renvoie un access token valide pour cet utilisateur, en le renouvelant si besoin.
  * À utiliser par les futurs appels my.epitech.eu (photos, achievements…).
  */
+const inflightRefresh = new Map<number, Promise<string>>();
+
 export async function getAccessToken(userId: number): Promise<string> {
+  // Les requêtes simultanées (une photo par ligne du trombi) partagent le même renouvellement :
+  // my.epitech fait tourner le refresh token, un second refresh avec l'ancien échouerait.
+  const pending = inflightRefresh.get(userId);
+  if (pending) return pending;
+
   const row = await repo.findAuth(userId);
   if (!row?.myEpitechAuth) throw new MyEpitechTokenMissingError();
 
@@ -161,10 +168,19 @@ export async function getAccessToken(userId: number): Promise<string> {
   if (exp > Date.now() + REFRESH_MARGIN_MS) return auth.access;
 
   if (!auth.refresh) throw new MyEpitechTokenInvalidError();
-  const renewed = await refreshTokens(auth.refresh);
-  if (!renewed) throw new MyEpitechTokenInvalidError();
-  await store(userId, renewed);
-  return renewed.access;
+  const refresh = auth.refresh;
+  const job = (async () => {
+    const renewed = await refreshTokens(refresh);
+    if (!renewed) throw new MyEpitechTokenInvalidError();
+    await store(userId, renewed);
+    return renewed.access;
+  })();
+  inflightRefresh.set(userId, job);
+  try {
+    return await job;
+  } finally {
+    inflightRefresh.delete(userId);
+  }
 }
 
 // ─── Accès partagé pour la synchro et les photos ────────────────────────────
@@ -187,7 +203,8 @@ export async function getSharedAccessToken(): Promise<string> {
 
 export class MyEpitechHttpError extends Error {
   constructor(public status: number, path: string) {
-    super(`my.epitech ${status} sur ${path.split("?")[0]}`);
+    // Pas de login en clair dans les messages (ils finissent dans les logs)
+    super(`my.epitech ${status} sur ${path.split("?")[0]!.replace(/[^/]+@[^/]+/g, "<login>")}`);
   }
 }
 
