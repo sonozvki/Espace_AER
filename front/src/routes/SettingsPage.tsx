@@ -2,31 +2,43 @@ import { useState } from "react";
 import {
   Stack, Title, Paper, Text, Group, Button, PasswordInput, Badge,
   ThemeIcon, List, Divider, Anchor, Code, Tabs, Box, Progress, Loader, Center,
-  Collapse, ActionIcon, Alert, Select,
+  Collapse, ActionIcon, Alert, Select, SegmentedControl,
 } from "@mantine/core";
 import {
   IconBrandOffice, IconCheck, IconTrash, IconChartBar, IconKey,
-  IconChevronDown, IconChevronUp, IconClock, IconAlertCircle, IconActivity,
+  IconChevronDown, IconChevronUp, IconClock, IconAlertCircle, IconActivity, IconCalendarEvent,
 } from "@tabler/icons-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useSetEpitechToken, useClearEpitechToken } from "@/features/account/hooks";
 import { useGuardStats, useAerNetsoulStats, useAerActivityStats } from "@/features/stats/hooks";
-import type { AerActivityStat } from "@/features/stats/api";
+import type { AerActivityStat, ActivityView } from "@/features/stats/api";
 import { useSchoolYear } from "@/features/school-year/hooks";
 import { yearLabel } from "@/features/school-year/api";
 import { MyEpitechTokenPanel } from "@/features/account/components/MyEpitechTokenPanel";
+import { MyActivitiesPanel } from "@/features/account/components/MyActivitiesPanel";
+import { useSearchParams } from "react-router-dom";
 
 const MONO = '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace';
 
 const MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-function formatDate(iso: string) {
-  const d = new Date(iso);
-  return `${d.getDate()} ${MONTHS_FR[d.getMonth()]} ${d.getFullYear()}`;
+/** « YYYY-MM-DDTHH:mm:ss » (heure de Paris) → « 12 déc. 2026 » */
+function formatDate(start: string) {
+  const [y, m, d] = start.slice(0, 10).split("-").map(Number);
+  return y && m && d ? `${d} ${MONTHS_FR[m - 1]} ${y}` : "—";
 }
 
-function ActivityRow({ stat, isMe }: { stat: AerActivityStat; isMe: boolean }) {
+const NO_SOURCE_LABEL: Record<ActivityView, string> = {
+  merged: "pas de token",
+  my: "pas de token my",
+  intra: "pas de cookie intra",
+};
+
+function ActivityRow({ stat, isMe, view }: { stat: AerActivityStat; isMe: boolean; view: ActivityView }) {
   const [open, setOpen] = useState(false);
-  const hasData = stat.count !== null;
+  const data = stat[view];
+  const hasData = data !== null;
+  const count = data?.count ?? 0;
+  const activities = [...(data?.activities ?? [])].reverse(); // plus récentes en premier
 
   return (
     <Box>
@@ -34,17 +46,20 @@ function ActivityRow({ stat, isMe }: { stat: AerActivityStat; isMe: boolean }) {
         <Group gap="xs">
           <Text size="sm" fw={isMe ? 700 : 400}>{stat.name}</Text>
           {isMe && <Badge size="xs" variant="light" color="epitech">moi</Badge>}
-          {!hasData && <Badge size="xs" variant="outline" color="gray">pas de token</Badge>}
+          {!hasData && <Badge size="xs" variant="outline" color="gray">{NO_SOURCE_LABEL[view]}</Badge>}
+          {view === "merged" && hasData && (!stat.intra || !stat.my) && (
+            <Badge size="xs" variant="outline" color="orange">{stat.intra ? "intra seul" : "my seul"}</Badge>
+          )}
         </Group>
         <Group gap="xs">
           {hasData && (
             <>
-              <Text size="sm" fw={600}>{stat.count}</Text>
+              <Text size="sm" fw={600}>{count}</Text>
               <ActionIcon
                 variant="subtle"
                 size="xs"
                 onClick={() => setOpen((o) => !o)}
-                disabled={!stat.activities?.length}
+                disabled={!activities.length}
               >
                 {open ? <IconChevronUp size={12} /> : <IconChevronDown size={12} />}
               </ActionIcon>
@@ -56,7 +71,7 @@ function ActivityRow({ stat, isMe }: { stat: AerActivityStat; isMe: boolean }) {
 
       {hasData && (
         <Progress
-          value={stat.count ? Math.min((stat.count / 50) * 100, 100) : 0}
+          value={Math.min((count / 50) * 100, 100)}
           color={isMe ? "epitech" : "gray"}
           size="md"
           radius="xs"
@@ -66,15 +81,20 @@ function ActivityRow({ stat, isMe }: { stat: AerActivityStat; isMe: boolean }) {
 
       <Collapse in={open}>
         <Stack gap={4} mt={6} mb={8} pl="xs" style={{ borderLeft: "2px solid var(--epi-border)" }}>
-          {stat.activities?.map((a, i) => (
+          {activities.map((a, i) => (
             <Group key={i} justify="space-between" wrap="nowrap">
-              <Box style={{ minWidth: 0 }}>
+              <Box style={{ minWidth: 0, flex: 1 }}>
                 <Text size="xs" fw={500} truncate>{a.title || a.moduleTitle}</Text>
                 <Text size="xs" c="dimmed" truncate>{a.type}{a.moduleTitle && a.title ? ` · ${a.moduleTitle}` : ""}</Text>
               </Box>
-              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap", fontFamily: MONO }}>
-                {a.start ? formatDate(a.start) : "—"}
-              </Text>
+              <Group gap={6} wrap="nowrap">
+                {view === "merged" && (
+                  <Badge size="xs" variant="light" color={a.source === "my" ? "cyan" : "violet"}>{a.source}</Badge>
+                )}
+                <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap", fontFamily: MONO }}>
+                  {formatDate(a.start)}
+                </Text>
+              </Group>
             </Group>
           ))}
         </Stack>
@@ -94,6 +114,10 @@ export function SettingsPage() {
   const { data: guardStats, isLoading: guardStatsLoading } = useGuardStats(yearParam);
   const { data: netsoulStats, isLoading: netsoulLoading } = useAerNetsoulStats(yearParam);
   const { data: activityStats, isLoading: activityLoading } = useAerActivityStats(yearParam);
+  const [activityView, setActivityView] = useState<ActivityView>("merged");
+  const sortedActivityStats = [...(activityStats ?? [])].sort(
+    (a, b) => (b[activityView]?.count ?? -1) - (a[activityView]?.count ?? -1)
+  );
 
   const selectedYear = schoolYear?.years.find((y) => y.year === (statsYear ?? schoolYear.current.year));
   const sinceLabel = selectedYear
@@ -102,6 +126,10 @@ export function SettingsPage() {
   const periodLabel = statsYear === null ? `Année scolaire en cours (${sinceLabel})` : `Année ${yearLabel(statsYear)}`;
 
   const [token, setTokenValue] = useState("");
+  // Onglet ouvert via ?tab= (ex. lien « Mettre à jour » vers le jeton my)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const TABS = ["stats", "activities", "token", "my-token"];
+  const tab = TABS.includes(searchParams.get("tab") ?? "") ? searchParams.get("tab")! : "stats";
   const hasToken = user?.hasEpitechToken ?? false;
 
   const netsoulError = (netsoulStats as { error?: string } | undefined)?.error === "no_token";
@@ -115,10 +143,13 @@ export function SettingsPage() {
     <Stack gap="xl" maw={720}>
       <Title order={2} ff="Anton, sans-serif">Mon compte</Title>
 
-      <Tabs defaultValue="stats" variant="outline">
+      <Tabs value={tab} onChange={(v) => setSearchParams(v ? { tab: v } : {}, { replace: true })} variant="outline">
         <Tabs.List>
           <Tabs.Tab value="stats" leftSection={<IconChartBar size={14} />}>
             Statistiques
+          </Tabs.Tab>
+          <Tabs.Tab value="activities" leftSection={<IconCalendarEvent size={14} />}>
+            Mes activités
           </Tabs.Tab>
           <Tabs.Tab value="token" leftSection={<IconKey size={14} />}>
             Jeton intra
@@ -248,12 +279,24 @@ export function SettingsPage() {
 
             {/* Activités */}
             <Paper p="lg" withBorder style={{ borderColor: "var(--epi-border)" }}>
-              <Group mb="md">
-                <ThemeIcon variant="light" color="violet"><IconActivity size={16} /></ThemeIcon>
-                <div>
-                  <Text fw={700} size="lg" ff="Anton, sans-serif">Activités effectuées</Text>
-                  <Text size="sm" c="dimmed">Follow up, défenses, bootstrap... (cliquer pour voir le détail)</Text>
-                </div>
+              <Group mb="md" justify="space-between" wrap="wrap">
+                <Group>
+                  <ThemeIcon variant="light" color="violet"><IconActivity size={16} /></ThemeIcon>
+                  <div>
+                    <Text fw={700} size="lg" ff="Anton, sans-serif">Activités effectuées</Text>
+                    <Text size="sm" c="dimmed">Follow up, défenses, bootstrap... (cliquer pour voir le détail)</Text>
+                  </div>
+                </Group>
+                <SegmentedControl
+                  size="xs"
+                  value={activityView}
+                  onChange={(v) => setActivityView(v as ActivityView)}
+                  data={[
+                    { value: "merged", label: "Intra + my" },
+                    { value: "my", label: "my.epitech" },
+                    { value: "intra", label: "Intra" },
+                  ]}
+                />
               </Group>
               <Divider mb="md" />
               {activityLoading ? (
@@ -262,8 +305,8 @@ export function SettingsPage() {
                 <Text size="sm" c="dimmed" ta="center" py="md">Aucune donnée</Text>
               ) : (
                 <Stack gap="sm">
-                  {activityStats.map((s) => (
-                    <ActivityRow key={s.userId} stat={s} isMe={s.userId === user?.id} />
+                  {sortedActivityStats.map((s) => (
+                    <ActivityRow key={s.userId} stat={s} isMe={s.userId === user?.id} view={activityView} />
                   ))}
                 </Stack>
               )}
@@ -332,6 +375,11 @@ export function SettingsPage() {
               </Text>
             </Stack>
           </Paper>
+        </Tabs.Panel>
+
+        {/* ── Mes activités (my.epitech) ──────────────────────────── */}
+        <Tabs.Panel value="activities" pt="md">
+          <MyActivitiesPanel />
         </Tabs.Panel>
 
         {/* ── Jeton my.epitech.eu ─────────────────────────────────── */}

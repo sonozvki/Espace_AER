@@ -319,7 +319,7 @@ export function DashboardPage() {
       </SimpleGrid>
 
       {/* Activités Epitech */}
-      <EpitechPanel hasToken={user?.hasEpitechToken ?? false} />
+      <EpitechPanel />
     </Stack>
   );
 }
