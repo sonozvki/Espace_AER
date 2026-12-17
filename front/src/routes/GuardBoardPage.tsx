@@ -12,7 +12,6 @@ type GuardDay = {
   date: string; // YYYY-MM-DD
   aer: string | null; // "Prénom N."
   publicHolidayName: string | null;
-  schoolHolidayName: string | null;
 };
 
 type GuardBoard = { today: string; days: GuardDay[] };
@@ -33,12 +32,8 @@ function capitalize(s: string) {
 }
 
 function HolidayBadges({ day }: { day: GuardDay }) {
-  return (
-    <>
-      {day.publicHolidayName && <Badge size="sm" color="pink" variant="light">{day.publicHolidayName}</Badge>}
-      {day.schoolHolidayName && <Badge size="sm" color="gray" variant="light">{day.schoolHolidayName}</Badge>}
-    </>
-  );
+  if (!day.publicHolidayName) return null;
+  return <Badge size="sm" color="pink" variant="light">{day.publicHolidayName}</Badge>;
 }
 
 function LoginCard() {

@@ -77,6 +77,8 @@ export const moulisController = new Elysia({ prefix: "/moulis" })
           "Content-Type": file.contentType,
           "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
           "X-Content-Type-Options": "nosniff",
+          // Contenu produit par le code des étudiants : affiché sans scripts, dans une origine isolée
+          "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
           "Cache-Control": "private, max-age=300",
         },
       });

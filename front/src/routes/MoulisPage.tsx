@@ -7,10 +7,12 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, Legend, ResponsiveContainer,
 } from "recharts";
 import { useDisclosure } from "@mantine/hooks";
+import { useSearchParams } from "react-router-dom";
 import { notifications } from "@mantine/notifications";
 import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { IconPlayerPlay, IconRefresh, IconCheck, IconX, IconSearch, IconExternalLink } from "@tabler/icons-react";
+import { IconPlayerPlay, IconRefresh, IconCheck, IconX, IconSearch, IconExternalLink, IconBrandGithub } from "@tabler/icons-react";
+import { useGroupRepo } from "@/features/tracking/hooks";
 import { ArtifactsSection } from "@/features/moulis/components/ArtifactsSection";
 import {
   useMoulisModules,
@@ -147,6 +149,9 @@ function GroupModal({
 }) {
   const { data, isLoading } = useMoulisGroupDetail(module, project, group);
   const { data: trend } = useMoulisGroupTrend(module, project, group);
+  // Groupe Jenkins « <groupId Hermes>_<nom> » → repo GitHub synchronisé depuis my.epitech
+  const hermesGroupId = group ? Number(group.split("_")[0]) : NaN;
+  const { data: repo } = useGroupRepo(Number.isInteger(hermesGroupId) && hermesGroupId > 0 ? hermesGroupId : null);
 
   return (
     <Modal
@@ -167,6 +172,19 @@ function GroupModal({
               <Text size="sm" c="dimmed">/ {data.totalCount}</Text>
             </Group>
             <Group gap="xs">
+              {repo?.repoUrl && (
+                <Button
+                  size="xs"
+                  variant="default"
+                  component="a"
+                  href={repo.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  leftSection={<IconBrandGithub size={14} />}
+                >
+                  Repo
+                </Button>
+              )}
               <Button
                 size="xs"
                 variant="light"
@@ -357,8 +375,14 @@ function writeSelectionCache(module: string | null, project: string | null) {
 }
 
 export function MoulisPage() {
-  const [module, setModule] = useState<string | null>(() => readSelectionCache().module);
-  const [project, setProject] = useState<string | null>(() => readSelectionCache().project);
+  // Lien profond depuis myTrombi : /moulis?module=G-PSU-100&project=mysudo&groupId=849242
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkModule = searchParams.get("module");
+  const linkProject = searchParams.get("project");
+  const linkGroupId = searchParams.get("groupId");
+
+  const [module, setModule] = useState<string | null>(() => linkModule ?? readSelectionCache().module);
+  const [project, setProject] = useState<string | null>(() => (linkModule ? null : readSelectionCache().project));
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
 
   useEffect(() => { writeSelectionCache(module, project); }, [module, project]);
@@ -376,6 +400,25 @@ export function MoulisPage() {
   const { data: modules, isLoading: loadingModules } = useMoulisModules();
   const { data: projects, isLoading: loadingProjects } = useMoulisProjects(module);
   const { data: groups, isLoading: loadingGroups, refetch } = useMoulisGroups(module, project, forcePollUntil);
+
+  // Lien profond : le slug Hermes peut différer en casse du nom de projet Jenkins
+  useEffect(() => {
+    if (!linkProject || !projects || project) return;
+    const match = projects.find((p) => p.toLowerCase() === linkProject.toLowerCase());
+    if (match) setProject(match);
+    else setSearchParams({}, { replace: true });
+  }, [linkProject, projects, project, setSearchParams]);
+
+  // Les jobs Jenkins sont nommés `<groupId>_<prenom-nom>` : on ouvre le groupe puis on nettoie l'URL
+  useEffect(() => {
+    if (!linkGroupId || !groups) return;
+    const match = groups.find((g) => g.group === linkGroupId || g.group.startsWith(`${linkGroupId}_`));
+    if (match) {
+      setSelectedGroup(match.group);
+      openDrawer();
+    }
+    setSearchParams({}, { replace: true });
+  }, [linkGroupId, groups, openDrawer, setSearchParams]);
 
   function requestTrigger(trigger: PendingTrigger) {
     setPendingTrigger(trigger);

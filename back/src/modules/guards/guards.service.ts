@@ -3,12 +3,6 @@ import { startOfDay } from "@/lib/dates";
 import { prisma } from "@/db/prisma";
 import { getCurrentYear, canTakeGuards } from "@/modules/school-year/school-year.service";
 
-interface SchoolHolidayPeriod {
-  description: string;
-  start_date: string;
-  end_date: string;
-}
-
 // Iterate over a date range using noon UTC to avoid DST/TZ day-boundary issues
 function* dateRange(startStr: string, endStr: string): Generator<string> {
   const d = new Date(`${startStr}T12:00:00Z`);
@@ -31,33 +25,6 @@ async function fetchPublicHolidays(year: number): Promise<Record<string, string>
   }
 }
 
-async function fetchSchoolHolidays(year: number): Promise<Map<string, string>> {
-  const byDate = new Map<string, string>();
-  try {
-    const url = new URL(
-      "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records"
-    );
-    url.searchParams.set("where", `location="Zone B"`);
-    url.searchParams.set("limit", "100");
-    const res = await fetch(url.toString());
-    if (!res.ok) return byDate;
-
-    const data = (await res.json()) as { results?: SchoolHolidayPeriod[] };
-    for (const period of data.results ?? []) {
-      const startStr = period.start_date.substring(0, 10);
-      const endStr = period.end_date.substring(0, 10);
-      for (const key of dateRange(startStr, endStr)) {
-        if (key.startsWith(String(year))) {
-          byDate.set(key, period.description);
-        }
-      }
-    }
-  } catch {
-    // fall through with empty map — calendar still works without vacation data
-  }
-  return byDate;
-}
-
 export const guardsService = {
   listGuards() {
     return guardsRepository.findAll();
@@ -68,17 +35,12 @@ export const guardsService = {
   },
 
   async generateYear(year: number) {
-    const [publicHolidays, schoolHolidayByDate] = await Promise.all([
-      fetchPublicHolidays(year),
-      fetchSchoolHolidays(year),
-    ]);
+    const publicHolidays = await fetchPublicHolidays(year);
 
     const guards: Array<{
       date: Date;
       isPublicHoliday: boolean;
       publicHolidayName: string | null;
-      isSchoolHoliday: boolean;
-      schoolHolidayName: string | null;
     }> = [];
 
     for (const key of dateRange(`${year}-01-01`, `${year}-12-31`)) {
@@ -86,8 +48,6 @@ export const guardsService = {
         date: new Date(`${key}T00:00:00.000Z`),
         isPublicHoliday: key in publicHolidays,
         publicHolidayName: publicHolidays[key] ?? null,
-        isSchoolHoliday: schoolHolidayByDate.has(key),
-        schoolHolidayName: schoolHolidayByDate.get(key) ?? null,
       });
     }
 

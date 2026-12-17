@@ -14,6 +14,4 @@ export type Guard = {
   unavailableAers: GuardUser[];
   isPublicHoliday: boolean;
   publicHolidayName: string | null;
-  isSchoolHoliday: boolean;
-  schoolHolidayName: string | null;
 };

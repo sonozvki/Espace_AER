@@ -17,6 +17,11 @@ model User {
   name         String
   role         Role     @default(ADMIN)
   epitechToken   String?  // Cookie "user" de intra.epitech.eu, chiffré (AES-256-GCM)
+  // Jetons my.epitech.eu (JSON {access, refresh} chiffré AES-256-GCM). L'access token vit 6h,
+  // il est renouvelé via POST /auth/refresh avec le refresh token.
+  myEpitechAuth      String?
+  myEpitechLogin     String?
+  myEpitechExpiresAt DateTime?
   // Génération AER : année civile d'arrivée en février de la tek2 (2026 = arrivés en fév. 2026,
   // tek3 en 2026-2027). Seules les AER_GENERATIONS plus récentes sont actives (FIFO).
   aerSince     Int?
@@ -30,6 +35,7 @@ model User {
   guardAbsences         Guard[]  @relation("GuardAbsences")
   guardUnavailabilities Guard[]  @relation("GuardUnavailabilities")
   auditLogs             AuditLog[]
+  studentNotes          TrackedStudentNote[]
 }
 
 model Whitelist {
@@ -62,8 +68,6 @@ model Guard {
 
   isPublicHoliday   Boolean @default(false)
   publicHolidayName String?
-  isSchoolHoliday   Boolean @default(false)
-  schoolHolidayName String?
 
   @@unique([date])
   @@index([date])
@@ -121,3 +125,130 @@ model StudentCache {
 // V2 : Suivi étudiants (à activer en v2)
 // -> Décommenter les modèles Student, Grade, GradeSnapshot, Project,
 // -> StudentNote, IntraToken quand la feature sera développée.
+
+// ─── Suivi individuel (module tracking, données Hermes / api.epitest.eu) ───────
+// Alimenté par le job sync-tracking. Supprimable en bloc avec le module.
+
+model TrackedActivity {
+  id           Int       @id // ID d'activité Hermes
+  unitCode     String
+  slug         String
+  name         String
+  instanceCode String
+  year         Int
+  cohorts      String[]  @default([]) // promos suivies concernées : PGE1, BACH1, BACH2…
+  start        DateTime?
+  deadline     DateTime?
+  syncedAt     DateTime  @default(now())
+
+  // Données my.epitech.eu, rattachées via metadata.hermesExternalId du projet
+  myProjectId  Int?
+  myUnitPath   String? // "2026/G-PSU-100/NCE-1"
+  achievements Json? // [{ id, title, isBinary, maxMark }]
+  myActivities Json? // kick-off, follow-ups, revues… [{ id, name, startDate, endDate, mandatory }]
+  mySyncedAt   DateTime?
+
+  enrollments     TrackedEnrollment[]
+  testRuns        TrackedTestRun[]
+  projectStudents TrackedProjectStudent[]
+
+  @@index([year])
+}
+
+/// Situation d'un étudiant éligible à un projet, vue par my.epitech.eu (inscrit ou non, absences, achievements)
+model TrackedProjectStudent {
+  activityId         Int
+  login              String
+  registered         Boolean
+  absenceCount       Int      @default(0)
+  criticalIssues     Int      @default(0)
+  warningIssues      Int      @default(0)
+  issues             Json? // previewIssues de staff-details
+  achievementResults Json? // [{ achievementId, percentage, mark }]
+  repoLink           String? // repo GitHub du groupe (registrations my.epitech)
+  attendance         Json? // [{ activityId, name, startDate, status: present|absent|pending|missing }]
+  updatedAt          DateTime @updatedAt
+
+  activity TrackedActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, login])
+  @@index([login])
+}
+
+model TrackedStudent {
+  login     String   @id // email Epitech
+  name      String
+  cohort    String? // promo déduite des modules suivis (PGE1, BACH1, BACH2…)
+  updatedAt DateTime @updatedAt
+
+  enrollments TrackedEnrollment[]
+  testRuns    TrackedTestRunMember[]
+}
+
+model TrackedEnrollment {
+  activityId      Int
+  login           String
+  groupId         Int
+  groupName       String?
+  lastPushAt      DateTime? // dernier push sur main/master (null = repo vide)
+  historySyncedAt DateTime? // historique des passages récupéré
+
+  activity TrackedActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  student  TrackedStudent  @relation(fields: [login], references: [login], onDelete: Cascade)
+
+  @@id([activityId, login])
+  @@index([login])
+}
+
+model TrackedTestRun {
+  id                Int      @id // ID du passage de moulinette Hermes
+  activityId        Int
+  type              String // git | delivery | bttf
+  date              DateTime
+  visibility        String
+  mark              Float?
+  virtualMark       Float?
+  prerequisitesMark Float?
+  failureFlags      String[]
+  styleFatal        Int?
+  styleMajor        Int?
+  styleMinor        Int?
+  styleInfo         Int?
+  coverageLines     Float?
+  coverageBranches  Float?
+  testsTotal        Int
+  testsPassed       Int
+  testsCrashed      Int
+  mandatoryFailed   Int
+
+  activity TrackedActivity        @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  members  TrackedTestRunMember[]
+
+  @@index([activityId, date])
+}
+
+model TrackedTestRunMember {
+  testRunId Int
+  login     String
+
+  testRun TrackedTestRun @relation(fields: [testRunId], references: [id], onDelete: Cascade)
+  student TrackedStudent @relation(fields: [login], references: [login], onDelete: Cascade)
+
+  @@id([testRunId, login])
+  @@index([login])
+}
+
+// Signalement AER : note libre d'un AER sur un étudiant (éventuellement liée à un projet)
+model TrackedStudentNote {
+  id         Int      @id @default(autoincrement())
+  login      String
+  activityId Int?
+  authorId   Int
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([login, createdAt])
+}

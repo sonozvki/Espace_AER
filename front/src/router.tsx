@@ -11,6 +11,10 @@ import { SuiviPage } from "@/routes/SuiviPage";
 import { StudentNotesPage } from "@/routes/StudentNotesPage";
 import { MoulisPage } from "@/routes/MoulisPage";
 import { SchoolYearPage } from "@/routes/SchoolYearPage";
+import { MyTrombiPage } from "@/routes/MyTrombiPage";
+import { MyTrombiStudentPage } from "@/routes/MyTrombiStudentPage";
+import { MyTrombiSectionPage } from "@/routes/MyTrombiSectionPage";
+import { MyTrombiProjectPage } from "@/routes/MyTrombiProjectPage";
 import { GuardBoardPage } from "@/routes/GuardBoardPage";
 import { NotFoundPage } from "@/routes/NotFoundPage";
 import "@/styles/global.css";
@@ -38,6 +42,10 @@ export const router = createBrowserRouter([
       { path: "settings", element: <SettingsPage /> },
       { path: "suivi", element: <SuiviPage /> },
       { path: "suivi/:login", element: <StudentNotesPage /> },
+      { path: "mytrombi", element: <MyTrombiPage /> },
+      { path: "mytrombi/:login", element: <MyTrombiStudentPage /> },
+      { path: "mytrombi/:login/projets/:activityId", element: <MyTrombiProjectPage /> },
+      { path: "mytrombi/:login/:section", element: <MyTrombiSectionPage /> },
       { path: "moulis", element: <MoulisPage /> },
       { path: "annee", element: <SchoolYearPage /> },
     ],

@@ -31,7 +31,6 @@ export type PublicGuardDay = {
   date: string;
   aer: string | null;
   publicHolidayName: string | null;
-  schoolHolidayName: string | null;
 };
 
 export const studentController = new Elysia({ prefix: "/student" })
@@ -56,8 +55,6 @@ export const studentController = new Elysia({ prefix: "/student" })
         date: true,
         isPublicHoliday: true,
         publicHolidayName: true,
-        isSchoolHoliday: true,
-        schoolHolidayName: true,
         guardAer: { select: { name: true } },
       },
     });
@@ -70,7 +67,6 @@ export const studentController = new Elysia({ prefix: "/student" })
           date: g.date.toISOString().slice(0, 10),
           aer: g.guardAer ? publicName(g.guardAer.name) : null,
           publicHolidayName: g.isPublicHoliday ? (g.publicHolidayName ?? "Jour férié") : null,
-          schoolHolidayName: g.isSchoolHoliday ? (g.schoolHolidayName ?? "Vacances") : null,
         })
       ),
     };
