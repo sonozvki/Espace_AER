@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import { verifySession, COOKIE } from "@/auth/session";
 import { httpStatus } from "@/lib/http";
+import { getCurrentSchoolYear } from "@/modules/school-year/school-year.service";
 import {
   getMyActivities,
   getIntraPromos,
@@ -72,12 +73,18 @@ export const epitechController = new Elysia({ prefix: "/epitech" })
       const location = query.location ?? "FR/NCE";
       const promo = query.promo;
 
-      const cached = await getStudentsFromCache(promo, location);
-      if (cached.length > 0) return cached;
+      // Le cache est celui de l'année scolaire en cours : une autre année est lue en direct, sans l'écraser
+      const { year: currentYear } = await getCurrentSchoolYear();
+      const isCurrentYear = query.year === undefined || query.year === currentYear;
+
+      if (isCurrentYear) {
+        const cached = await getStudentsFromCache(promo, location);
+        if (cached.length > 0) return cached;
+      }
 
       try {
         const students = await getIntraStudents(Number(session.sub), { location, promo, year: query.year });
-        saveStudentsToCache(students, promo, location).catch(() => {});
+        if (isCurrentYear) saveStudentsToCache(students, promo, location).catch(() => {});
         return students;
       } catch (err) {
         return handleEpitechError(err);

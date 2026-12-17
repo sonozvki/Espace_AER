@@ -128,15 +128,16 @@ export async function getIntraStudents(
 ): Promise<IntraStudent[]> {
   const current = await getCurrentSchoolYear();
   const year = params.year ?? current.year;
-  const { startDate } = current;
+  const pastYear = year !== current.year;
   const path = `/user/filter/user?format=json&location=${params.location}&year=${year}&active=true&promo=${params.promo}&offset=0`;
 
   const cookie = await getUserCookie(userId);
   const list = await fetchIntra<{ items?: Record<string, unknown>[]; total?: number }>(cookie, path);
   const students = list.items ?? [];
 
-  const netsoulStart = isoDay(startDate);
-  const netsoulEnd = new Date().toISOString().slice(0, 10);
+  // Netsoul sur l'année demandée (sept. → août pour une année passée)
+  const netsoulStart = pastYear ? `${year}-09-01` : isoDay(current.startDate);
+  const netsoulEnd = pastYear ? `${year + 1}-08-31` : new Date().toISOString().slice(0, 10);
 
   const enriched = await Promise.all(
     students.map(async (s) => {
