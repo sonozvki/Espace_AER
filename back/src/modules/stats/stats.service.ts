@@ -19,6 +19,7 @@ async function statsScope(year?: number) {
     end,
     startDay: isoDay(bounds.start),
     endDay: isoDay(end < new Date() ? end : new Date()),
+    schoolYear: bounds.year,
     userWhere: activeAerWhere(bounds.year),
     // Les tek5 ne font pas de gardes : absents des stats de gardes
     guardUserWhere: guardAerWhere(bounds.year),
@@ -153,10 +154,16 @@ const parisFormat = new Intl.DateTimeFormat("sv-SE", {
 const toParis = (iso: string) => parisFormat.format(new Date(iso)).replace(" ", "T");
 
 const normTitle = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-/** Même créneau (à la minute) et titre proche → même activité vue par les deux sources */
+const isExam = (a: AerActivityItem) => /\bexam/i.test(`${a.title} ${a.type}`);
+/**
+ * Même créneau (à la minute) et titre proche → même activité vue par les deux sources.
+ * Les examens sont nommés différemment (« Final Exam - First Attempt » / « Exam - Attempt 1/2 ») :
+ * deux examens au même créneau sont le même.
+ */
 const sameActivity = (a: AerActivityItem, b: AerActivityItem) =>
   a.start.slice(0, 16) === b.start.slice(0, 16)
-  && (normTitle(a.title).includes(normTitle(b.title)) || normTitle(b.title).includes(normTitle(a.title)));
+  && ((isExam(a) && isExam(b))
+    || normTitle(a.title).includes(normTitle(b.title)) || normTitle(b.title).includes(normTitle(a.title)));
 
 function mergeSources(intra: ActivitySourceStat, my: ActivitySourceStat): ActivitySourceStat {
   if (!intra && !my) return null;
@@ -206,8 +213,16 @@ async function myActivities(token: string | null, login: string, from: Date, to:
   }
 }
 
+/**
+ * Début du comptage des activités pour l'année scolaire Y : 1er février Y, arrivée en poste
+ * de la génération la plus ancienne (tek3), plutôt que la rentrée de septembre.
+ */
+export const activitiesSince = (schoolYear: number) => new Date(`${schoolYear}-02-01T00:00:00.000Z`);
+
 export async function getAerActivityStats(year?: number): Promise<AerActivityStat[]> {
-  const { start: from, end, startDay: start, endDay, userWhere } = await statsScope(year);
+  const { end, endDay, userWhere, schoolYear } = await statsScope(year);
+  const from = activitiesSince(schoolYear);
+  const start = isoDay(from);
   const to = end < new Date() ? end : new Date();
 
   const users = await prisma.user.findMany({
